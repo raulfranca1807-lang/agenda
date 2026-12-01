@@ -66,8 +66,7 @@
   <section class="card">
     <p class="step">2. Assunto da visita</p>
     <div class="chips" id="assuntos"></div>
-    <label>Como prefere a visita?</label>
-    <div class="chips" id="modos"></div>
+
   </section>
 
   <section class="card">
@@ -111,10 +110,9 @@ const OCUPADOS = {
   // "2026-12-02": ["09:00","09:30","14:00"],
   // "2026-12-04": "todos",
 };
-const MODOS = ["Presencial","Por vídeo"];
 // =====================================
 
-const S = {assunto:null, modo:null, dia:null, hora:null};
+const S = {assunto:null, dia:null, hora:null};
 const $ = id => document.getElementById(id);
 const SEM = ["dom","seg","ter","qua","qui","sex","sáb"];
 const SEM_L = ["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
@@ -134,8 +132,6 @@ function chip(parent, html, key, onPick){
 
 ASSUNTOS.forEach(a => { const b=document.createElement("span"); b.textContent=a;
   chip($("assuntos"), b.innerHTML, a, () => S.assunto=a); });
-
-MODOS.forEach(m => chip($("modos"), m, m, () => S.modo=m));
 
 const hoje = new Date(); hoje.setHours(12,0,0,0);
 // Só a semana corrente (amanhã até sexta). Se já não sobrar dia útil, mostra a próxima semana.
@@ -182,13 +178,12 @@ renderHoras();
 
 function mensagem(){
   const rest=$("rest").value.trim(), nome=$("nome").value.trim(), end=$("end").value.trim(), obs=$("obs").value.trim();
-  if(!rest||!nome||!S.assunto||!S.modo||!S.dia||!S.hora) return "";
+  if(!rest||!nome||!S.assunto||!S.dia||!S.hora) return "";
   let m = "Olá, "+CONSULTOR+"! Quero agendar uma visita.\n\n"
     + "Restaurante: "+rest+"\n"
     + "Responsável: "+nome+"\n"
     + (end ? "Endereço: "+end+"\n" : "")
     + "Assunto: "+S.assunto+"\n"
-    + "Formato: "+S.modo+"\n"
     + "Dia: "+S.dia.nome+", "+br(S.dia.data)+"\n"
     + "Horário: "+S.hora;
   if(obs) m += "\nObs.: "+obs;

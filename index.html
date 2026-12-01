@@ -7,7 +7,7 @@
 <meta name="description" content="Escolha dia e horário para a visita do seu consultor 99Food.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Agende a visita da semana | Consultor 99Food">
-<meta property="og:description" content="Escolha o dia e o horário e envie o pedido pelo WhatsApp. Leva menos de 1 minuto.">
+<meta property="og:description" content="Escolha o dia e o horário e reserve sua visita. Leva menos de 1 minuto.">
 <meta property="og:image" content="https://raulfranca1807-lang.github.io/agenda/preview.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -84,15 +84,24 @@
     <textarea id="obs" placeholder="Algo que eu deva saber antes de chegar?"></textarea>
   </section>
 
-  <section class="card">
+  <section class="card" id="confirmar">
     <p class="step">5. Confirmar</p>
     <div class="sum" id="sum">Preencha os passos acima.</div>
-    <a class="btn primary" id="wa" href="#" aria-disabled="true" target="_blank" rel="noopener">Enviar pedido pelo WhatsApp</a>
-    <button class="btn ghost" id="copy" type="button">Copiar mensagem</button>
-    <p class="hint" id="status"></p>
+    <input type="text" id="site" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+    <button class="btn primary" id="go" type="button" aria-disabled="true">Agendar visita</button>
+    <a class="btn ghost" id="wa" href="#" target="_blank" rel="noopener" hidden>Enviar pedido pelo WhatsApp</a>
+    <p class="hint" id="status" role="status"></p>
   </section>
 
-  <p class="foot">Seu pedido só é confirmado depois que eu responder no WhatsApp.</p>
+  <section class="card" id="ok" hidden>
+    <p class="step">Visita agendada</p>
+    <div class="sum" id="oksum"></div>
+    <p class="hint">Seu horário já está reservado. Se precisar mudar algo, é só avisar.</p>
+    <a class="btn primary" id="wa2" href="#" target="_blank" rel="noopener">Avisar o Raul no WhatsApp</a>
+    <button class="btn ghost" id="outro" type="button">Fazer outro agendamento</button>
+  </section>
+
+  <p class="foot">Horário reservado assim que você confirma.</p>
 </div>
 
 <script>
@@ -100,6 +109,7 @@
 const CONSULTOR = "Raul";
 const BASE_URL = "https://raulfranca1807-lang.github.io/agenda/"; // endereço da página no GitHub Pages
 const WHATSAPP = "5511943119547"; // DDI 55 + DDD + número, só dígitos. Ex.: 5511999998888
+const API_URL = "https://script.google.com/macros/s/AKfycbyoZE3IdhNZ-Ytsqug-BQr33C6S4lQofY3OF6VwtjjDaPFyn9lHJaDV9Ul5fw3E_4la/exec"; // endereço do aplicativo da web do Google (termina em /exec)
 // Horários de 30 em 30 min: manhã 09:00–11:30 e tarde 14:00–17:30 (fora do pico de almoço)
 function faixa(ini, fim){ const r=[]; for(let m=ini*60; m<=fim*60; m+=30){ r.push(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0")); } return r; }
 const HORARIOS = [...faixa(9,11.5), ...faixa(14,17.5)];
@@ -139,9 +149,47 @@ ASSUNTOS.forEach(a => { const b=document.createElement("span"); b.textContent=a;
 
 const agora = new Date();
 const hoje = new Date(agora); hoje.setHours(12,0,0,0);
+const ANTECEDENCIA_MIN = 60; // hoje, só aparecem horários com pelo menos 1 hora de antecedência
+let REMOTO = {};             // horários ocupados vindos da planilha do Google
+
+function aplicarRemoto(lista){
+  REMOTO = {};
+  (lista||[]).forEach(o => {
+    if(o.h === "todos") REMOTO[o.d] = "todos";
+    else if(REMOTO[o.d] !== "todos") (REMOTO[o.d] = REMOTO[o.d] || []).push(o.h);
+  });
+}
+async function carregarOcupados(){
+  if(!API_URL) return true;
+  try{
+    const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 8000);
+    const r = await fetch(API_URL + "?t=" + Date.now(), {signal: ctrl.signal, cache: "no-store"});
+    clearTimeout(t);
+    const j = await r.json();
+    if(!j.ok) return false;
+    aplicarRemoto(j.ocupados); return true;
+  }catch(e){ return false; }
+}
+
+function livres(isoDia){
+  const o = OCUPADOS[isoDia], r = REMOTO[isoDia];
+  if(o === "todos" || r === "todos") return [];
+  const ocup = [...(o||[]), ...(r||[])];
+  const limite = new Date(agora.getTime() + ANTECEDENCIA_MIN*60000);
+  const emMin = x => { const [a,b] = x.split(":").map(Number); return a*60+b; };
+  return HORARIOS.filter(h => {
+    // visita nova bateria com uma já marcada (as duas durariam DURACAO_MIN)
+    if(ocup.some(b => Math.abs(emMin(h) - emMin(b)) < DURACAO_MIN)) return false;
+    if(isoDia === iso(agora)){ // hoje: tira horários que já passaram ou estão muito perto
+      const [hh,mm] = h.split(":").map(Number);
+      const t = new Date(agora); t.setHours(hh,mm,0,0);
+      if(t < limite) return false;
+    }
+    return true;
+  });
+}
 // Só a semana corrente: de hoje até sexta. Hoje só entra se ainda houver horário livre com antecedência.
 // Se a semana já fechou (fim de semana ou sexta sem horário), mostra a próxima semana.
-const ANTECEDENCIA_MIN = 60; // hoje, só aparecem horários com pelo menos 1 hora de antecedência
 function diasDaSemana(base){
   const w0 = base.getDay();
   if(w0===0 || w0===6) return null;
@@ -160,76 +208,112 @@ function proximaSemana(base){
   for(let i=0;i<5;i++){ const x=new Date(d); x.setDate(d.getDate()+i); if(!FERIADOS.includes(iso(x))) out.push(x); }
   return out;
 }
-let lista = diasDaSemana(hoje);
-if(!lista || !lista.length){ lista = proximaSemana(hoje); $("semhint").textContent = "A semana atual já fechou. Estes são os dias da próxima semana."; }
-else $("semhint").textContent = "Dias disponíveis nesta semana." + (iso(lista[0])===iso(hoje) ? " Para hoje, só aparecem horários com pelo menos 1 hora de antecedência." : "");
-lista.forEach(dd => {
-  const w = dd.getDay(), label = SEM[w];
-  chip($("dias"), label.charAt(0).toUpperCase()+label.slice(1)+"<small>"+br(dd)+"</small>", iso(dd),
-       () => { S.dia = {data:dd, nome:SEM_L[w], iso:iso(dd)}; S.hora = null; renderHoras(); });
-});
-function livres(isoDia){
-  const o = OCUPADOS[isoDia];
-  if(o === "todos") return [];
-  const limite = new Date(agora.getTime() + ANTECEDENCIA_MIN*60000);
-  const emMin = x => { const [a,b] = x.split(":").map(Number); return a*60+b; };
-  return HORARIOS.filter(h => {
-    // visita nova bateria com uma já marcada (as duas durariam DURACAO_MIN)
-    if((o||[]).some(b => Math.abs(emMin(h) - emMin(b)) < DURACAO_MIN)) return false;
-    if(isoDia === iso(agora)){ // hoje: tira horários que já passaram ou estão muito perto
-      const [hh,mm] = h.split(":").map(Number);
-      const t = new Date(agora); t.setHours(hh,mm,0,0);
-      if(t < limite) return false;
-    }
-    return true;
+function montarDias(){
+  const box = $("dias"); box.innerHTML = "";
+  let lista = diasDaSemana(hoje);
+  if(!lista || !lista.length){ lista = proximaSemana(hoje); $("semhint").textContent = "A semana atual já fechou. Estes são os dias da próxima semana."; }
+  else $("semhint").textContent = "Dias disponíveis nesta semana." + (iso(lista[0])===iso(hoje) ? " Para hoje, só aparecem horários com pelo menos 1 hora de antecedência." : "");
+  const manter = S.dia && lista.some(d => iso(d) === S.dia.iso) ? S.dia.iso : null;
+  if(!manter){ S.dia = null; S.hora = null; }
+  lista.forEach(dd => {
+    const w = dd.getDay(), label = SEM[w];
+    chip(box, label.charAt(0).toUpperCase()+label.slice(1)+"<small>"+br(dd)+"</small>", iso(dd),
+         () => { S.dia = {data:dd, nome:SEM_L[w], iso:iso(dd)}; S.hora = null; renderHoras(); });
+    if(manter && iso(dd) === manter){ box.lastChild.setAttribute("aria-pressed","true"); S.dia = {data:dd, nome:SEM_L[w], iso:iso(dd)}; }
   });
+  renderHoras();
 }
 function renderHoras(){
   const box = $("horas"); box.innerHTML = "";
-  if(!S.dia){ const p=document.createElement("p"); p.className="hint"; p.textContent="Escolha um dia primeiro."; box.appendChild(p); $("semhoras").hidden=true; return; }
+  if(!S.dia){ const p=document.createElement("p"); p.className="hint"; p.textContent="Escolha um dia primeiro."; box.appendChild(p); $("semhoras").hidden=true; render(); return; }
   const l = livres(S.dia.iso);
   $("semhoras").hidden = l.length > 0;
-  l.forEach(h => chip(box, h, h, () => S.hora=h));
+  l.forEach(h => {
+    chip(box, h, h, () => S.hora=h);
+    if(S.hora === h) box.lastChild.setAttribute("aria-pressed","true");
+  });
+  if(S.hora && !l.includes(S.hora)) S.hora = null;
+  render();
 }
-renderHoras();
 
-function mensagem(){
-  const rest=$("rest").value.trim(), nome=$("nome").value.trim(), end=$("end").value.trim(), obs=$("obs").value.trim();
-  if(!rest||!nome||!S.assunto||!S.dia||!S.hora) return "";
-  let m = "Olá, "+CONSULTOR+"! Quero agendar uma visita.\n\n"
-    + "Restaurante: "+rest+"\n"
-    + "Responsável: "+nome+"\n"
-    + (end ? "Endereço: "+end+"\n" : "")
+function dados(){
+  return {rest:$("rest").value.trim(), nome:$("nome").value.trim(), end:$("end").value.trim(), obs:$("obs").value.trim()};
+}
+function completo(){ const d=dados(); return !!(d.rest && d.nome && S.assunto && S.dia && S.hora); }
+function resumo(){
+  const d = dados();
+  return "Restaurante: "+d.rest+"\n"
+    + "Responsável: "+d.nome+"\n"
+    + (d.end ? "Endereço: "+d.end+"\n" : "")
     + "Assunto: "+S.assunto+"\n"
     + "Dia: "+S.dia.nome+", "+br(S.dia.data)+"\n"
-    + "Horário: "+S.hora;
-  if(obs) m += "\nObs.: "+obs;
-  const q = new URLSearchParams({r:rest, n:nome, a:S.assunto, d:S.dia.iso, h:S.hora});
-  if(end) q.set("e", end);
-  m += "\n\nAdicionar à agenda: "+BASE_URL+"evento.html?"+q.toString();
-  return m;
+    + "Horário: "+S.hora
+    + (d.obs ? "\nObs.: "+d.obs : "");
+}
+function linkWhats(prefixo){
+  return "https://wa.me/"+WHATSAPP+"?text="+encodeURIComponent(prefixo+"\n\n"+resumo());
 }
 
 function render(){
-  const m = mensagem(), wa = $("wa");
-  if(m){
-    $("sum").textContent = m.split("\n\nAdicionar à agenda:")[0];
-    wa.href = "https://wa.me/"+WHATSAPP+"?text="+encodeURIComponent(m);
-    wa.setAttribute("aria-disabled","false");
+  const go = $("go");
+  if(completo()){
+    $("sum").textContent = resumo();
+    go.setAttribute("aria-disabled", sending ? "true" : "false");
   } else {
     $("sum").textContent = "Preencha os passos acima.";
-    wa.href = "#"; wa.setAttribute("aria-disabled","true");
+    go.setAttribute("aria-disabled","true");
   }
 }
+let sending = false;
 ["rest","nome","end","obs"].forEach(id => $(id).addEventListener("input", render));
 
-$("copy").addEventListener("click", async () => {
-  const m = mensagem();
-  if(!m){ $("status").textContent = "Preencha todos os passos primeiro."; return; }
-  try { await navigator.clipboard.writeText(m); $("status").textContent = "Mensagem copiada. Cole no WhatsApp."; }
-  catch(e){ $("status").textContent = "Não consegui copiar. Selecione o texto acima e copie."; }
+function mostrarSucesso(){
+  $("oksum").textContent = resumo();
+  $("wa2").href = linkWhats("Olá, "+CONSULTOR+"! Acabei de agendar uma visita pela página:");
+  $("confirmar").hidden = true; $("ok").hidden = false;
+  $("ok").scrollIntoView({behavior:"smooth", block:"start"});
+}
+function modoWhatsApp(msg){
+  // plano B: sem servidor (ou falha de rede), o pedido segue pelo WhatsApp
+  $("wa").href = linkWhats("Olá, "+CONSULTOR+"! Quero agendar uma visita.");
+  $("wa").hidden = false;
+  if(msg) $("status").textContent = msg;
+}
+
+$("go").addEventListener("click", async () => {
+  if(sending) return;
+  if(!completo()){ $("status").textContent = "Preencha todos os passos primeiro."; return; }
+  if(!API_URL){ modoWhatsApp("Use o botão abaixo para enviar o pedido pelo WhatsApp."); return; }
+  sending = true; render(); $("status").textContent = "Reservando seu horário…";
+  const d = dados();
+  const body = JSON.stringify({r:d.rest, n:d.nome, e:d.end, a:S.assunto, o:d.obs, d:S.dia.iso, h:S.hora, site:$("site").value});
+  try{
+    const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 25000);
+    const res = await fetch(API_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body, signal: ctrl.signal});
+    clearTimeout(t);
+    const j = await res.json();
+    if(j.ok){ $("status").textContent = ""; mostrarSucesso(); }
+    else if(j.erro === "ocupado"){
+      aplicarRemoto(j.ocupados); S.hora = null; montarDias();
+      $("status").textContent = "Esse horário acabou de ser ocupado por outra pessoa. Escolha outro horário.";
+    } else if(j.erro === "data"){
+      $("status").textContent = "Esse horário não está mais disponível. Escolha outro.";
+      await carregarOcupados(); S.hora = null; montarDias();
+    } else {
+      modoWhatsApp("Não consegui reservar agora. Envie o pedido pelo WhatsApp.");
+    }
+  }catch(e){
+    modoWhatsApp("Não consegui reservar agora. Confira a internet e tente de novo, ou envie pelo WhatsApp.");
+  }finally{ sending = false; render(); }
 });
-render();
+$("outro").addEventListener("click", () => location.reload());
+
+(async function iniciar(){
+  $("dias").innerHTML = '<p class="hint">Carregando horários…</p>';
+  const ok = await carregarOcupados();
+  montarDias();
+  if(!ok) $("semhint").textContent += " Não consegui conferir os horários ocupados agora; seu horário será conferido ao confirmar.";
+})();
 </script>
 </body>
 </html>

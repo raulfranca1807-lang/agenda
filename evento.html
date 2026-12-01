@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Adicionar visita à agenda</title>
+<style>
+  :root{--y:#ffd400;--ink:#1a1a1a;--line:#efe6b8}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--y);color:var(--ink);line-height:1.45}
+  .wrap{max-width:520px;margin:0 auto;padding:24px 16px 48px}
+  .tag{display:inline-block;background:var(--ink);color:var(--y);font-weight:700;font-size:12px;padding:4px 10px;border-radius:99px}
+  h1{font-size:24px;margin:12px 0 14px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px}
+  .row{margin:0 0 10px}
+  .row b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:#5c5640}
+  .btn{display:block;width:100%;text-align:center;text-decoration:none;font:inherit;font-weight:700;font-size:16px;padding:15px;border-radius:12px;border:2px solid var(--ink);cursor:pointer;margin-top:12px;background:var(--y);color:var(--ink)}
+  .btn.ghost{background:#fff}
+  .hint{font-size:13px;color:#5c5640;margin:10px 0 0}
+  .err{color:#a00}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <span class="tag">99Food</span>
+  <h1>Adicionar visita à agenda</h1>
+  <div class="card" id="card">
+    <div class="row"><b>Restaurante</b><span id="r"></span></div>
+    <div class="row"><b>Responsável</b><span id="n"></span></div>
+    <div class="row"><b>Quando</b><span id="q"></span></div>
+    <div class="row"><b>Assunto</b><span id="a"></span></div>
+    <div class="row" id="erow"><b>Endereço</b><span id="e"></span></div>
+    <a class="btn" id="ics" href="#">Adicionar ao Calendário do iPhone</a>
+    <a class="btn ghost" id="gcal" href="#" target="_blank" rel="noopener">Abrir no Google Agenda</a>
+    <p class="hint" id="hint">Duração de 30 minutos, com lembrete 30 minutos antes.</p>
+  </div>
+</div>
+<script>
+const P = new URLSearchParams(location.search);
+const clip = (k, n) => (P.get(k) || "").slice(0, n).trim();
+const rest = clip("r", 80), nome = clip("n", 80), assunto = clip("a", 80), end = clip("e", 160);
+const dia = clip("d", 10), hora = clip("h", 5);
+const $ = id => document.getElementById(id);
+const okData = /^\d{4}-\d{2}-\d{2}$/.test(dia) && /^\d{2}:\d{2}$/.test(hora) && rest;
+
+if(!okData){
+  $("card").innerHTML = "";
+  const p = document.createElement("p"); p.className = "err";
+  p.textContent = "Link incompleto. Peça para o cliente enviar o pedido de novo pela página de agendamento.";
+  $("card").appendChild(p);
+} else {
+  const [Y,M,D] = dia.split("-").map(Number), [H,Mi] = hora.split(":").map(Number);
+  const ini = new Date(Y, M-1, D, H, Mi), fim = new Date(ini.getTime() + 30*60000);
+  const p2 = x => String(x).padStart(2,"0");
+  const fmt = d => d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+"T"+p2(d.getHours())+p2(d.getMinutes())+"00";
+  const SEM = ["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
+
+  $("r").textContent = rest; $("n").textContent = nome || "-";
+  $("q").textContent = SEM[ini.getDay()] + ", " + p2(D)+"/"+p2(M)+" às "+hora;
+  $("a").textContent = assunto || "Visita";
+  if(end) $("e").textContent = end; else $("erow").hidden = true;
+
+  const titulo = "Visita 99Food - " + rest;
+  const desc = ["Responsável: "+(nome||"-"), "Assunto: "+(assunto||"Visita")].join("\n");
+
+  // Google Agenda (https, abre no app ou no navegador)
+  const g = new URL("https://calendar.google.com/calendar/render");
+  g.searchParams.set("action","TEMPLATE"); g.searchParams.set("text", titulo);
+  g.searchParams.set("dates", fmt(ini)+"/"+fmt(fim)); g.searchParams.set("ctz","America/Sao_Paulo");
+  g.searchParams.set("details", desc); if(end) g.searchParams.set("location", end);
+  $("gcal").href = g.toString();
+
+  // Arquivo .ics (hora local do aparelho)
+  const esc = s => String(s).replace(/\\/g,"\\\\").replace(/;/g,"\;").replace(/,/g,"\\,").replace(/\r?\n/g,"\\n");
+  const agora = new Date(), stamp = agora.getUTCFullYear()+p2(agora.getUTCMonth()+1)+p2(agora.getUTCDate())+"T"+p2(agora.getUTCHours())+p2(agora.getUTCMinutes())+"00Z";
+  const ics = [
+    "BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Agenda 99Food//PT","CALSCALE:GREGORIAN","METHOD:PUBLISH",
+    "BEGIN:VEVENT",
+    "UID:"+fmt(ini)+"-"+Math.random().toString(36).slice(2,10)+"@agenda-99food",
+    "DTSTAMP:"+stamp,"DTSTART:"+fmt(ini),"DTEND:"+fmt(fim),
+    "SUMMARY:"+esc(titulo),"DESCRIPTION:"+esc(desc),
+    end ? "LOCATION:"+esc(end) : "",
+    "BEGIN:VALARM","TRIGGER:-PT30M","ACTION:DISPLAY","DESCRIPTION:"+esc(titulo),"END:VALARM",
+    "END:VEVENT","END:VCALENDAR"
+  ].filter(Boolean).join("\r\n");
+  $("ics").addEventListener("click", ev => {
+    ev.preventDefault();
+    try {
+      const url = URL.createObjectURL(new Blob([ics], {type:"text/calendar;charset=utf-8"}));
+      const a = document.createElement("a"); a.href = url; a.download = "visita-99food.ics";
+      document.body.appendChild(a); a.click(); a.remove();
+      $("hint").textContent = "Se o iPhone perguntar, toque em Adicionar. Se nada abrir, use o botão do Google Agenda.";
+    } catch(e){ $("hint").textContent = "Não consegui gerar o arquivo. Use o botão do Google Agenda."; }
+  });
+}
+</script>
+</body>
+</html>

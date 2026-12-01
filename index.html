@@ -98,6 +98,7 @@
 <script>
 // ===== CONFIGURAÇÃO (edite aqui) =====
 const CONSULTOR = "Raul";
+const BASE_URL = "https://raulfranca1807-lang.github.io/agenda/"; // endereço da página no GitHub Pages
 const WHATSAPP = "5511943119547"; // DDI 55 + DDD + número, só dígitos. Ex.: 5511999998888
 // Horários de 30 em 30 min: manhã 09:00–11:30 e tarde 14:00–17:30 (fora do pico de almoço)
 function faixa(ini, fim){ const r=[]; for(let m=ini*60; m<=fim*60; m+=30){ r.push(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0")); } return r; }
@@ -187,13 +188,16 @@ function mensagem(){
     + "Dia: "+S.dia.nome+", "+br(S.dia.data)+"\n"
     + "Horário: "+S.hora;
   if(obs) m += "\nObs.: "+obs;
+  const q = new URLSearchParams({r:rest, n:nome, a:S.assunto, d:S.dia.iso, h:S.hora});
+  if(end) q.set("e", end);
+  m += "\n\nAdicionar à agenda: "+BASE_URL+"evento.html?"+q.toString();
   return m;
 }
 
 function render(){
   const m = mensagem(), wa = $("wa");
   if(m){
-    $("sum").textContent = m;
+    $("sum").textContent = m.split("\n\nAdicionar à agenda:")[0];
     wa.href = "https://wa.me/"+WHATSAPP+"?text="+encodeURIComponent(m);
     wa.setAttribute("aria-disabled","false");
   } else {

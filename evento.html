@@ -33,7 +33,7 @@
     <div class="row" id="erow"><b>Endereço</b><span id="e"></span></div>
     <a class="btn" id="ics" href="#">Adicionar ao Calendário do iPhone</a>
     <a class="btn ghost" id="gcal" href="#" target="_blank" rel="noopener">Abrir no Google Agenda</a>
-    <p class="hint" id="hint">Duração de 30 minutos, com lembrete 30 minutos antes.</p>
+    <p class="hint" id="hint">Duração de 1 hora, com lembrete 30 minutos antes.</p>
   </div>
 </div>
 <script>
@@ -42,6 +42,7 @@ const clip = (k, n) => (P.get(k) || "").slice(0, n).trim();
 const rest = clip("r", 80), nome = clip("n", 80), assunto = clip("a", 80), end = clip("e", 160);
 const dia = clip("d", 10), hora = clip("h", 5);
 const $ = id => document.getElementById(id);
+const DURACAO_MIN = 60; // mantenha igual ao index.html
 const okData = /^\d{4}-\d{2}-\d{2}$/.test(dia) && /^\d{2}:\d{2}$/.test(hora) && rest;
 
 if(!okData){
@@ -51,7 +52,7 @@ if(!okData){
   $("card").appendChild(p);
 } else {
   const [Y,M,D] = dia.split("-").map(Number), [H,Mi] = hora.split(":").map(Number);
-  const ini = new Date(Y, M-1, D, H, Mi), fim = new Date(ini.getTime() + 30*60000);
+  const ini = new Date(Y, M-1, D, H, Mi), fim = new Date(ini.getTime() + DURACAO_MIN*60000);
   const p2 = x => String(x).padStart(2,"0");
   const fmt = d => d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+"T"+p2(d.getHours())+p2(d.getMinutes())+"00";
   const SEM = ["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];

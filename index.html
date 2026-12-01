@@ -105,7 +105,10 @@ function faixa(ini, fim){ const r=[]; for(let m=ini*60; m<=fim*60; m+=30){ r.pus
 const HORARIOS = [...faixa(9,11.5), ...faixa(14,17.5)];
 const ASSUNTOS = ["Primeira conversa","Revisar cardápio e preços","Promoções e cupons","Resultados e carteira","Suporte e dúvidas"];
 const FERIADOS = ["2026-12-25","2027-01-01"]; // AAAA-MM-DD
-// Horários já ocupados: remova da lista do cliente. Formato: "AAAA-MM-DD": ["09:00","09:30"]
+// Duração de cada visita em minutos. Ao bloquear um horário, a página trava automaticamente
+// os horários vizinhos que bateriam com a visita (com 60: bloquear 09:00 trava também 09:30 e 08:30).
+const DURACAO_MIN = 60;
+// Horários já ocupados: liste só o horário de INÍCIO da visita. Formato: "AAAA-MM-DD": ["09:00"]
 // Para bloquear o dia inteiro use: "AAAA-MM-DD": "todos"
 const OCUPADOS = {
   // "2026-12-02": ["09:00","09:30","14:00"],
@@ -134,17 +137,19 @@ function chip(parent, html, key, onPick){
 ASSUNTOS.forEach(a => { const b=document.createElement("span"); b.textContent=a;
   chip($("assuntos"), b.innerHTML, a, () => S.assunto=a); });
 
-const hoje = new Date(); hoje.setHours(12,0,0,0);
-// Só a semana corrente (amanhã até sexta). Se já não sobrar dia útil, mostra a próxima semana.
+const agora = new Date();
+const hoje = new Date(agora); hoje.setHours(12,0,0,0);
+// Só a semana corrente: de hoje até sexta. Hoje só entra se ainda houver horário livre com antecedência.
+// Se a semana já fechou (fim de semana ou sexta sem horário), mostra a próxima semana.
+const ANTECEDENCIA_MIN = 60; // hoje, só aparecem horários com pelo menos 1 hora de antecedência
 function diasDaSemana(base){
-  const out=[]; const d=new Date(base);
-  const w0=d.getDay(); // 0 dom ... 6 sáb
-  const ate = new Date(d); ate.setDate(d.getDate() + ((5 - w0 + 7) % 7)); // sexta desta semana
-  if(w0===6||w0===0||w0===5){ return null; }
-  for(let x=new Date(d); ; ){
+  const w0 = base.getDay();
+  if(w0===0 || w0===6) return null;
+  const out = [];
+  const x = new Date(base);
+  for(let w = w0; w <= 5; w++){
+    if(!FERIADOS.includes(iso(x)) && livres(iso(x)).length > 0) out.push(new Date(x));
     x.setDate(x.getDate()+1);
-    if(x>ate) break;
-    if(!FERIADOS.includes(iso(x))) out.push(new Date(x));
   }
   return out;
 }
@@ -157,7 +162,7 @@ function proximaSemana(base){
 }
 let lista = diasDaSemana(hoje);
 if(!lista || !lista.length){ lista = proximaSemana(hoje); $("semhint").textContent = "A semana atual já fechou. Estes são os dias da próxima semana."; }
-else $("semhint").textContent = "Dias disponíveis nesta semana.";
+else $("semhint").textContent = "Dias disponíveis nesta semana." + (iso(lista[0])===iso(hoje) ? " Para hoje, só aparecem horários com pelo menos 1 hora de antecedência." : "");
 lista.forEach(dd => {
   const w = dd.getDay(), label = SEM[w];
   chip($("dias"), label.charAt(0).toUpperCase()+label.slice(1)+"<small>"+br(dd)+"</small>", iso(dd),
@@ -166,7 +171,18 @@ lista.forEach(dd => {
 function livres(isoDia){
   const o = OCUPADOS[isoDia];
   if(o === "todos") return [];
-  return HORARIOS.filter(h => !(o||[]).includes(h));
+  const limite = new Date(agora.getTime() + ANTECEDENCIA_MIN*60000);
+  const emMin = x => { const [a,b] = x.split(":").map(Number); return a*60+b; };
+  return HORARIOS.filter(h => {
+    // visita nova bateria com uma já marcada (as duas durariam DURACAO_MIN)
+    if((o||[]).some(b => Math.abs(emMin(h) - emMin(b)) < DURACAO_MIN)) return false;
+    if(isoDia === iso(agora)){ // hoje: tira horários que já passaram ou estão muito perto
+      const [hh,mm] = h.split(":").map(Number);
+      const t = new Date(agora); t.setHours(hh,mm,0,0);
+      if(t < limite) return false;
+    }
+    return true;
+  });
 }
 function renderHoras(){
   const box = $("horas"); box.innerHTML = "";

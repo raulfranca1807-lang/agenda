@@ -3,7 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agende sua visita - Consultor 99Food</title>
+<title>Agende sua visita da semana</title>
+<meta name="description" content="Escolha dia e horário para a visita do seu consultor 99Food.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Agende a visita da semana | Consultor 99Food">
+<meta property="og:description" content="Escolha o dia e o horário e envie o pedido pelo WhatsApp. Leva menos de 1 minuto.">
+<meta property="og:image" content="https://raulfranca1807-lang.github.io/agenda/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:url" content="https://raulfranca1807-lang.github.io/agenda/">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   :root{--bg:#ffd400;--card:#fff;--ink:#1a1a1a;--mut:#5c5640;--brand:#1a1a1a;--brand-d:#1a1a1a;--line:#efe6b8;--ok:#1a1a1a;--y:#ffd400}
   *{box-sizing:border-box}
@@ -49,13 +58,19 @@
     <input type="text" id="rest" autocomplete="organization" placeholder="Ex.: Cantina do Zé">
     <label for="nome">Seu nome</label>
     <input type="text" id="nome" autocomplete="name" placeholder="Quem vai me receber">
+    <label for="tel">Seu telefone (WhatsApp)</label>
+    <input type="tel" id="tel" autocomplete="tel" inputmode="tel" placeholder="(11) 90000-0000">
     <label for="end">Endereço ou bairro</label>
     <input type="text" id="end" autocomplete="street-address" placeholder="Rua, número e bairro">
+    <label for="lojaid">ID da loja na 99Food (opcional)</label>
+    <input type="text" id="lojaid" inputmode="numeric" placeholder="Se não souber, pode deixar em branco">
   </section>
 
   <section class="card">
     <p class="step">2. Assunto da visita</p>
     <div class="chips" id="assuntos"></div>
+    <label>Como prefere a visita?</label>
+    <div class="chips" id="modos"></div>
   </section>
 
   <section class="card">
@@ -67,7 +82,8 @@
   <section class="card">
     <p class="step">4. Horário</p>
     <div class="chips" id="horas"></div>
-    <p class="hint">Horários fora do pico de almoço e jantar, para você ter calma para conversar.</p>
+    <p class="hint" id="semhoras" hidden>Todos os horários desse dia já foram preenchidos. Escolha outro dia.</p>
+    <p class="hint">Horários de 30 em 30 minutos, fora do pico de almoço e jantar.</p>
     <label for="obs">Observação (opcional)</label>
     <textarea id="obs" placeholder="Algo que eu deva saber antes de chegar?"></textarea>
   </section>
@@ -87,12 +103,21 @@
 // ===== CONFIGURAÇÃO (edite aqui) =====
 const CONSULTOR = "Raul";
 const WHATSAPP = "5511943119547"; // DDI 55 + DDD + número, só dígitos. Ex.: 5511999998888
-const HORARIOS = ["09:00","10:00","11:00","14:30","15:30","16:30"];
+// Horários de 30 em 30 min: manhã 09:00–11:30 e tarde 14:00–17:30 (fora do pico de almoço)
+function faixa(ini, fim){ const r=[]; for(let m=ini*60; m<=fim*60; m+=30){ r.push(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0")); } return r; }
+const HORARIOS = [...faixa(9,11.5), ...faixa(14,17.5)];
 const ASSUNTOS = ["Primeira conversa","Revisar cardápio e preços","Promoções e cupons","Resultados e carteira","Suporte e dúvidas"];
 const FERIADOS = ["2026-12-25","2027-01-01"]; // AAAA-MM-DD
+// Horários já ocupados: remova da lista do cliente. Formato: "AAAA-MM-DD": ["09:00","09:30"]
+// Para bloquear o dia inteiro use: "AAAA-MM-DD": "todos"
+const OCUPADOS = {
+  // "2026-12-02": ["09:00","09:30","14:00"],
+  // "2026-12-04": "todos",
+};
+const MODOS = ["Presencial","Por vídeo"];
 // =====================================
 
-const S = {assunto:null, dia:null, hora:null};
+const S = {assunto:null, modo:null, dia:null, hora:null};
 const $ = id => document.getElementById(id);
 const SEM = ["dom","seg","ter","qua","qui","sex","sáb"];
 const SEM_L = ["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
@@ -112,6 +137,8 @@ function chip(parent, html, key, onPick){
 
 ASSUNTOS.forEach(a => { const b=document.createElement("span"); b.textContent=a;
   chip($("assuntos"), b.innerHTML, a, () => S.assunto=a); });
+
+MODOS.forEach(m => chip($("modos"), m, m, () => S.modo=m));
 
 const hoje = new Date(); hoje.setHours(12,0,0,0);
 // Só a semana corrente (amanhã até sexta). Se já não sobrar dia útil, mostra a próxima semana.
@@ -140,18 +167,34 @@ else $("semhint").textContent = "Dias disponíveis nesta semana.";
 lista.forEach(dd => {
   const w = dd.getDay(), label = SEM[w];
   chip($("dias"), label.charAt(0).toUpperCase()+label.slice(1)+"<small>"+br(dd)+"</small>", iso(dd),
-       () => S.dia = {data:dd, nome:SEM_L[w]});
+       () => { S.dia = {data:dd, nome:SEM_L[w], iso:iso(dd)}; S.hora = null; renderHoras(); });
 });
-HORARIOS.forEach(h => chip($("horas"), h, h, () => S.hora=h));
+function livres(isoDia){
+  const o = OCUPADOS[isoDia];
+  if(o === "todos") return [];
+  return HORARIOS.filter(h => !(o||[]).includes(h));
+}
+function renderHoras(){
+  const box = $("horas"); box.innerHTML = "";
+  if(!S.dia){ const p=document.createElement("p"); p.className="hint"; p.textContent="Escolha um dia primeiro."; box.appendChild(p); $("semhoras").hidden=true; return; }
+  const l = livres(S.dia.iso);
+  $("semhoras").hidden = l.length > 0;
+  l.forEach(h => chip(box, h, h, () => S.hora=h));
+}
+renderHoras();
 
 function mensagem(){
   const rest=$("rest").value.trim(), nome=$("nome").value.trim(), end=$("end").value.trim(), obs=$("obs").value.trim();
-  if(!rest||!nome||!S.assunto||!S.dia||!S.hora) return "";
+  const tel=$("tel").value.trim(), loja=$("lojaid").value.trim();
+  if(!rest||!nome||!tel||!S.assunto||!S.modo||!S.dia||!S.hora) return "";
   let m = "Olá, "+CONSULTOR+"! Quero agendar uma visita.\n\n"
     + "Restaurante: "+rest+"\n"
     + "Responsável: "+nome+"\n"
+    + "Telefone: "+tel+"\n"
+    + (loja ? "ID da loja 99Food: "+loja+"\n" : "")
     + (end ? "Endereço: "+end+"\n" : "")
     + "Assunto: "+S.assunto+"\n"
+    + "Formato: "+S.modo+"\n"
     + "Dia: "+S.dia.nome+", "+br(S.dia.data)+"\n"
     + "Horário: "+S.hora;
   if(obs) m += "\nObs.: "+obs;
@@ -169,7 +212,7 @@ function render(){
     wa.href = "#"; wa.setAttribute("aria-disabled","true");
   }
 }
-["rest","nome","end","obs"].forEach(id => $(id).addEventListener("input", render));
+["rest","nome","tel","end","lojaid","obs"].forEach(id => $(id).addEventListener("input", render));
 
 $("copy").addEventListener("click", async () => {
   const m = mensagem();

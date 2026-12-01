@@ -58,12 +58,9 @@
     <input type="text" id="rest" autocomplete="organization" placeholder="Ex.: Cantina do Zé">
     <label for="nome">Seu nome</label>
     <input type="text" id="nome" autocomplete="name" placeholder="Quem vai me receber">
-    <label for="tel">Seu telefone (WhatsApp)</label>
-    <input type="tel" id="tel" autocomplete="tel" inputmode="tel" placeholder="(11) 90000-0000">
     <label for="end">Endereço ou bairro</label>
     <input type="text" id="end" autocomplete="street-address" placeholder="Rua, número e bairro">
-    <label for="lojaid">ID da loja na 99Food (opcional)</label>
-    <input type="text" id="lojaid" inputmode="numeric" placeholder="Se não souber, pode deixar em branco">
+
   </section>
 
   <section class="card">
@@ -185,13 +182,10 @@ renderHoras();
 
 function mensagem(){
   const rest=$("rest").value.trim(), nome=$("nome").value.trim(), end=$("end").value.trim(), obs=$("obs").value.trim();
-  const tel=$("tel").value.trim(), loja=$("lojaid").value.trim();
-  if(!rest||!nome||!tel||!S.assunto||!S.modo||!S.dia||!S.hora) return "";
+  if(!rest||!nome||!S.assunto||!S.modo||!S.dia||!S.hora) return "";
   let m = "Olá, "+CONSULTOR+"! Quero agendar uma visita.\n\n"
     + "Restaurante: "+rest+"\n"
     + "Responsável: "+nome+"\n"
-    + "Telefone: "+tel+"\n"
-    + (loja ? "ID da loja 99Food: "+loja+"\n" : "")
     + (end ? "Endereço: "+end+"\n" : "")
     + "Assunto: "+S.assunto+"\n"
     + "Formato: "+S.modo+"\n"
@@ -212,7 +206,7 @@ function render(){
     wa.href = "#"; wa.setAttribute("aria-disabled","true");
   }
 }
-["rest","nome","tel","end","lojaid","obs"].forEach(id => $(id).addEventListener("input", render));
+["rest","nome","end","obs"].forEach(id => $(id).addEventListener("input", render));
 
 $("copy").addEventListener("click", async () => {
   const m = mensagem();
